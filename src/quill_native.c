@@ -147,7 +147,18 @@ static void *quill_sink_worker(void *arg) {
     q_sink *s = arg;
     for (;;) {
         pthread_mutex_lock(&s->mutex);
-        while (!s->queue.count && !s->closing) pthread_cond_wait(&s->available, &s->mutex);
+        if (!s->queue.count && !s->closing) {
+            while (!s->queue.count && !s->closing) pthread_cond_wait(&s->available, &s->mutex);
+#ifdef __linux__
+            if (!s->closing) {
+                /* Let producers accumulate a batch without holding their mutex. */
+                pthread_mutex_unlock(&s->mutex);
+                struct timespec batch_interval = {0, 500000};
+                nanosleep(&batch_interval, NULL);
+                pthread_mutex_lock(&s->mutex);
+            }
+#endif
+        }
         if (!s->queue.count && s->closing) { pthread_mutex_unlock(&s->mutex); break; }
         size_t len;
         const uint8_t *payload = q_queue_peek(&s->queue, &len);
