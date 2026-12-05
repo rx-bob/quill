@@ -165,20 +165,22 @@ static size_t quill_plain_batch(const q_sink *s, const q_queue_record *head, siz
 
 static void *quill_sink_worker(void *arg) {
     q_sink *s = arg;
+#ifdef __linux__
+    int recently_active = 0;
+#endif
     for (;;) {
         pthread_mutex_lock(&s->mutex);
-        if (!s->queue.count && !s->closing) {
-            while (!s->queue.count && !s->closing) pthread_cond_wait(&s->available, &s->mutex);
 #ifdef __linux__
-            if (!s->closing) {
-                /* Let producers accumulate a batch without holding their mutex. */
-                pthread_mutex_unlock(&s->mutex);
-                struct timespec batch_interval = {0, 500000};
-                nanosleep(&batch_interval, NULL);
-                pthread_mutex_lock(&s->mutex);
-            }
-#endif
+        /* After a drain, give a burst time to refill the queue without making
+         * its first producer wake a waiting thread. A cold sink wakes promptly. */
+        if (recently_active && !s->queue.count && !s->closing) {
+            pthread_mutex_unlock(&s->mutex);
+            const struct timespec batch_interval = {0, 2000000};
+            nanosleep(&batch_interval, NULL);
+            pthread_mutex_lock(&s->mutex);
         }
+#endif
+        while (!s->queue.count && !s->closing) pthread_cond_wait(&s->available, &s->mutex);
         if (!s->queue.count && s->closing) { pthread_mutex_unlock(&s->mutex); break; }
         size_t len;
         const uint8_t *payload = q_queue_peek(&s->queue, &len);
@@ -186,6 +188,7 @@ static void *quill_sink_worker(void *arg) {
         size_t count = 1;
 #ifdef __linux__
         count = quill_plain_batch(s, &meta, &len);
+        recently_active = 1;
 #endif
         pthread_mutex_unlock(&s->mutex);
         quill_sink_write(s, payload, len, meta.day, meta.split, meta.msg_len, meta.width, meta.boundary, meta.notice_boundary);
