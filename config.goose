@@ -1,0 +1,49 @@
+namespace quill;
+import native;
+
+type Level = u8;
+let TRACE: Level = 0;  let DEBUG: Level = 1;  let INFO: Level = 2;
+let WARN: Level = 3;   let ERROR: Level = 4;  let OFF: Level = 5;
+
+enum Format { Auto, Pretty, Logfmt, Json }
+enum Color  { Auto, Always, Never }
+enum Align  { Fixed, Ratchet }
+enum Time   { Default, Off, Fixed { epoch_ns: i64, utc_offset_s: i64 } }
+enum Output { Stdout, Stderr,
+              File { path: u8[..256] },
+              RotatingFile { path: u8[..256], max_bytes: i64, keep: i32, daily: bool } }
+
+struct Config {
+    level: Level = INFO, format: Format = Format.Auto, output: Output = Output.Stdout,
+    color: Color = Color.Auto, align: Align = Align.Fixed, msg_width: i32 = 28,
+    time: Time = Time.Default, async: bool = false,
+}
+
+struct LoggerOf<B> {
+    cfg: Config,
+    use_color: bool,
+    fd: i32,
+    ctx: B,
+}
+type Logger = LoggerOf<u8[..128]>;
+
+fn new(cfg: Config = Config { .. }) -> Logger {
+    var resolved = cfg;
+    if resolved.format == Format.Auto { resolved.format = Format.Pretty; }
+    Logger { cfg: resolved, use_color: resolved.color == Color.Always, fd: -1, ctx: "" }
+}
+
+fn enabled<B>(l: const LoggerOf<B>&, lvl: Level) -> bool {
+    lvl >= quill_min_level() && lvl >= l.cfg.level && lvl < OFF
+}
+
+fn level_name(lvl: Level) -> u8[:] {
+    match lvl {
+        0 => "TRACE",
+        1 => "DEBUG",
+        2 => "INFO",
+        3 => "WARN",
+        4 => "ERROR",
+        _ => "OFF",
+    }
+}
