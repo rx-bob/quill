@@ -19,7 +19,7 @@ fn with<B, T, F>(l: const LoggerOf<B>&, fields: T) {
 }
 
 fn widen<C, B>(l: const LoggerOf<B>&) -> LoggerOf<C> {
-    var child = LoggerOf<C> { cfg: l.cfg, use_color: l.use_color, fd: l.fd, ctx: "", truncated: l.truncated };
+    var child = LoggerOf<C> { cfg: l.cfg, use_color: l.use_color, fd: l.fd, ctx: "", truncated: l.truncated, sink: l.sink };
     assert(child.ctx.cap >= l.ctx.cap);
     child.ctx.append(l.ctx);
     child

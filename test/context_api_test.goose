@@ -66,3 +66,10 @@ fn test_widen_capacity_and_keeps_ctx(t: goosetest::Test&) {
     t.assert_false(child.truncated);
     t.assert_true(child.ctx.len > 460);
 }
+
+fn test_widen_preserves_sink(t: goosetest::Test&) {
+    var log = quill::new();
+    log.sink = 123;
+    let wide = quill::widen<u8[..512]>(log);
+    t.assert_eq(123, wide.sink);
+}

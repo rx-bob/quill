@@ -39,3 +39,8 @@ log.info("Cache warmed") { e =>
 
 Set `format` to `Format.Pretty`, `Format.Logfmt`, or `Format.Json` to select an output format. By default, terminals receive pretty output and pipes and files receive logfmt. Pretty output honors `NO_COLOR` and supports fixed or ratcheting message columns.
 
+Async output uses a separate bounded native sink per logger. Formatting and
+ratchet alignment run on each producer before enqueueing, so ratchet width is
+per producer thread. Close the owning logger after all its copies stop logging;
+closing a copy does not invalidate other copies safely. The JIT runs async
+configurations synchronously and prints a notice.

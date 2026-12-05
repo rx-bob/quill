@@ -28,8 +28,18 @@ struct LoggerOf<B> {
     fd: i32,
     ctx: B,
     truncated: bool = false,
+    sink: i64 = 0,
 }
 type Logger = LoggerOf<u8[..128]>;
+
+var reported_jit_fallback = false;
+
+fn report_jit_fallback() {
+    if !reported_jit_fallback {
+        write_stderr("quill: async mode needs a built program; logging synchronously\n");
+        reported_jit_fallback = true;
+    }
+}
 
 fn new(cfg: Config = Config { .. }) -> Logger {
     var resolved = cfg;
@@ -52,7 +62,21 @@ fn new(cfg: Config = Config { .. }) -> Logger {
     env("NO_COLOR", no_color);
     let use_color = resolve_color(resolved, is_tty, no_color);
     resolved.color = if use_color { Color.Always } else { Color.Never };
-    Logger { cfg: resolved, use_color: use_color, fd: fd, ctx: "" }
+    var sink: i64 = 0;
+    if resolved.async {
+        if quill_jit() != 0 {
+            report_jit_fallback();
+            resolved.async = false;
+        } else {
+            let dest = if fd >= 0 { fd } else if resolved.output == Output.Stderr { 2 } else { 1 };
+            sink = quill_sink_open(dest);
+            if sink == 0 {
+                write_stderr("quill: cannot start async sink; logging synchronously\n");
+                resolved.async = false;
+            }
+        }
+    }
+    Logger { cfg: resolved, use_color: use_color, fd: fd, ctx: "", sink: sink }
 }
 
 fn enabled<B>(l: const LoggerOf<B>&, lvl: Level) -> bool {
