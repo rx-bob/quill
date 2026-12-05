@@ -24,6 +24,7 @@ struct LoggerOf<B> {
     use_color: bool,
     fd: i32,
     ctx: B,
+    truncated: bool = false,
 }
 type Logger = LoggerOf<u8[..128]>;
 
