@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -143,6 +144,25 @@ static void quill_sink_write(q_sink *s, const uint8_t *data, size_t len, int64_t
     } else quill_sink_write_one(s, data, len, day, msg_len, width, boundary);
 }
 
+/* Queue storage is pinned until the consumer pops it. Adjacent plain records
+ * can share one write. PIPE_BUF keeps small records atomic with respect to
+ * other writers, and the per-record path handles rotation and ratcheting. */
+#ifdef __linux__
+static size_t quill_plain_batch(const q_sink *s, const q_queue_record *head, size_t *bytes) {
+    size_t count = 1;
+    if (s->rotating || head->msg_len >= 0 || head->split || *bytes >= PIPE_BUF) return count;
+    while (count < s->queue.count && count < 32) {
+        size_t index = (s->queue.read + count) % s->queue.record_capacity;
+        const q_queue_record *next = &s->queue.records[index];
+        if (next->msg_len >= 0 || next->split || next->offset != head->offset + *bytes ||
+            next->len > PIPE_BUF - *bytes) break;
+        *bytes += next->len;
+        ++count;
+    }
+    return count;
+}
+#endif
+
 static void *quill_sink_worker(void *arg) {
     q_sink *s = arg;
     for (;;) {
@@ -163,10 +183,14 @@ static void *quill_sink_worker(void *arg) {
         size_t len;
         const uint8_t *payload = q_queue_peek(&s->queue, &len);
         q_queue_record meta = s->queue.records[s->queue.read];
+        size_t count = 1;
+#ifdef __linux__
+        count = quill_plain_batch(s, &meta, &len);
+#endif
         pthread_mutex_unlock(&s->mutex);
         quill_sink_write(s, payload, len, meta.day, meta.split, meta.msg_len, meta.width, meta.boundary, meta.notice_boundary);
         pthread_mutex_lock(&s->mutex);
-        q_queue_pop(&s->queue);
+        for (size_t i = 0; i < count; ++i) q_queue_pop(&s->queue);
         pthread_cond_broadcast(&s->space);
         pthread_mutex_unlock(&s->mutex);
     }
@@ -275,7 +299,7 @@ static int32_t quill_sink_enqueue(q_sink *s, q_slice data, int64_t claimed, int 
     }
     q_queue_record *r = &s->queue.records[(s->queue.read + s->queue.count - 1) % s->queue.record_capacity];
     r->msg_len = msg_len; r->width = width; r->boundary = boundary; r->notice_boundary = notice_boundary;
-    pthread_cond_signal(&s->available);
+    if (s->queue.count == 1) pthread_cond_signal(&s->available);
     pthread_mutex_unlock(&s->mutex);
     return 1;
 }
