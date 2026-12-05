@@ -16,4 +16,5 @@ fn main() {
         e.int("entries", 4096);
         e.text("region", "eu-west");
     };
+    quill::close(log);
 }

@@ -1,6 +1,7 @@
 namespace quill;
 import native;
 import os;
+import std;
 import term;
 
 type Level = u8;
@@ -32,13 +33,26 @@ type Logger = LoggerOf<u8[..128]>;
 
 fn new(cfg: Config = Config { .. }) -> Logger {
     var resolved = cfg;
+    var fd: i32 = -1;
+    match resolved.output {
+        File f => {
+            fd = quill_open_append(f.path);
+            if fd < 0 {
+                var notice: u8[>..] = [];
+                format(notice, "quill: cannot open ", f.path, "; logging to stderr\n");
+                write_stderr(notice);
+                resolved.output = Output.Stderr;
+            }
+        },
+        _ => {},
+    }
     let is_tty = output_is_tty(resolved);
     resolved.format = resolve_format_with(resolved, is_tty);
     var no_color: u8[>..] = [];
     env("NO_COLOR", no_color);
     let use_color = resolve_color(resolved, is_tty, no_color);
     resolved.color = if use_color { Color.Always } else { Color.Never };
-    Logger { cfg: resolved, use_color: use_color, fd: -1, ctx: "" }
+    Logger { cfg: resolved, use_color: use_color, fd: fd, ctx: "" }
 }
 
 fn enabled<B>(l: const LoggerOf<B>&, lvl: Level) -> bool {

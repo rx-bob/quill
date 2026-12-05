@@ -53,6 +53,7 @@ fn compose_from_parts(out: u8[>..]&, l: const Config&, lvl: Level, time: Time,
 fn deliver<B>(l: const LoggerOf<B>&, lvl: Level, msg: u8[:], fields: u8[:]) {
     var line: u8[>..] = [];
     compose_from_parts(line, l.cfg, lvl, l.cfg.time, msg, l.ctx, fields);
+    if l.fd >= 0 { quill_write(l.fd, line); return; }
     match l.cfg.output {
         Stderr => { write_stderr(line); },
         _ => { write_stdout(line); },
