@@ -53,4 +53,14 @@ quill::close(log);
 
 Set `max_bytes`, `keep`, and `daily` on `RotatingFile` to change the policy. The sink rolls over before writing a record that would cross the byte threshold or the local day boundary. A record larger than the threshold occupies its own file. Backups are numbered from `.1` (newest) through the retention limit.
 
-Set `async: true` to give a stdout, stderr, or append-only logger its own bounded sink. Producers encode each event before enqueueing. When the queue fills, quill counts the dropped events and emits a WARN record with the count. After joining all producers, call `quill::close` on the owning logger to drain accepted records, report outstanding drops, and release the output. Copies, including scoped children, share the owner's sink and descriptor. Their lifetime ends when the owner closes. Under `goose run`, quill writes synchronously and prints the fallback notice once.
+Set `async: true` to give a stdout, stderr, or append-only logger its own bounded sink. Producers encode each event before enqueueing. Each sink reserves a 32 MiB byte arena and up to `Config.queue` record slots (8,192 by default). A record larger than the arena counts as a drop. When either limit is reached, quill counts the dropped events and emits a WARN record with the count. After joining all producers, call `quill::close` on the owning logger to drain accepted records, report outstanding drops, and release the output. Copies, including scoped children, share the owner's sink and descriptor. Their lifetime ends when the owner closes. Under `goose run`, quill writes synchronously and prints the fallback notice once.
+
+
+## Verification
+
+Run the unit suite and the built integration checks from the package directory.
+
+```sh
+goosetest test --project .
+for check in integration/check_*.py; do python3 "$check" || exit 1; done
+```

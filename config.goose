@@ -19,7 +19,7 @@ enum Output { Stdout, Stderr,
 struct Config {
     level: Level = INFO, format: Format = Format.Auto, output: Output = Output.Stdout,
     color: Color = Color.Auto, align: Align = Align.Fixed, msg_width: i32 = 28,
-    time: Time = Time.Default, async: bool = false,
+    time: Time = Time.Default, async: bool = false, queue: i32 = 8192,
 }
 
 struct LoggerOf<B> {
@@ -43,6 +43,7 @@ fn report_jit_fallback() {
 
 fn new(cfg: Config = Config { .. }) -> Logger {
     var resolved = cfg;
+    if resolved.queue < 1 { resolved.queue = 8192; }
     var fd: i32 = -1;
     match resolved.output {
         File f => {
@@ -77,13 +78,13 @@ fn new(cfg: Config = Config { .. }) -> Logger {
         if jit { report_jit_fallback(); }
         match resolved.output {
             RotatingFile f => {
-                sink = quill_sink_open_rotating(fd, f.path, f.max_bytes, f.keep, if f.daily { 1 } else { 0 }, if jit { 1 } else { 0 });
+                sink = quill_sink_open_rotating(fd, f.path, f.max_bytes, f.keep, if f.daily { 1 } else { 0 }, if jit { 1 } else { 0 }, resolved.queue);
                 if sink != 0 { fd = -1; }
             },
             _ => {
                 if !jit {
                     let dest = if fd >= 0 { fd } else if resolved.output == Output.Stderr { 2 } else { 1 };
-                    sink = quill_sink_open(dest);
+                    sink = quill_sink_open(dest, resolved.queue);
                 }
             },
         }

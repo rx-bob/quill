@@ -55,7 +55,7 @@ fn value_kv<V>(out: u8[>..]&, v: V?) {
 fn needs_quote(s: u8[:]) -> bool {
     if s.len == 0 { return true; }
     for c in s {
-        if c <= 0x20 || c == '=' || c == '"' || c == '\\' { return true; }
+        if c <= 0x20 || c == 0x7f || c == '=' || c == '"' || c == '\\' { return true; }
     }
     false
 }

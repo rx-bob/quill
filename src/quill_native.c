@@ -18,17 +18,16 @@ int64_t quill_min_level(void) { return 0; }
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
+#include "quill_queue.h"
 
 #define QUILL_QUEUE_CAPACITY 8192
-#define QUILL_LINE_CAPACITY 4096
+#define QUILL_ARENA_CAPACITY (32u * 1024u * 1024u)
 
-typedef struct { size_t len, split; int64_t day; uint8_t *large; uint8_t bytes[QUILL_LINE_CAPACITY]; } q_record;
 typedef struct {
     pthread_mutex_t mutex;
     pthread_cond_t available, space;
     pthread_t thread;
-    q_record *records;
-    size_t read, count;
+    q_queue queue;
     int closing, fd;
     int64_t dropped;
     int synchronous, rotating, daily, day_valid, keep;
@@ -74,50 +73,45 @@ static void quill_sink_write(q_sink *s, const uint8_t *data, size_t len, int64_t
 
 static void *quill_sink_worker(void *arg) {
     q_sink *s = arg;
-    uint8_t line[QUILL_LINE_CAPACITY];
     for (;;) {
         pthread_mutex_lock(&s->mutex);
-        while (!s->count && !s->closing) pthread_cond_wait(&s->available, &s->mutex);
-        if (!s->count && s->closing) { pthread_mutex_unlock(&s->mutex); break; }
-        q_record *r = &s->records[s->read];
-        size_t len = r->len;
-        int64_t day = r->day;
-        size_t split = r->split;
-        uint8_t *payload = r->large;
-        if (!payload) { memcpy(line, r->bytes, len); payload = line; }
-        r->large = NULL;
-        s->read = (s->read + 1) % QUILL_QUEUE_CAPACITY;
-        --s->count;
-        pthread_cond_signal(&s->space);
+        while (!s->queue.count && !s->closing) pthread_cond_wait(&s->available, &s->mutex);
+        if (!s->queue.count && s->closing) { pthread_mutex_unlock(&s->mutex); break; }
+        size_t len;
+        const uint8_t *payload = q_queue_peek(&s->queue, &len);
+        int64_t day = s->queue.records[s->queue.read].day;
+        size_t split = s->queue.records[s->queue.read].split;
         pthread_mutex_unlock(&s->mutex);
         quill_sink_write(s, payload, len, day, split);
-        if (payload != line) free(payload);
+        pthread_mutex_lock(&s->mutex);
+        q_queue_pop(&s->queue);
+        pthread_cond_broadcast(&s->space);
+        pthread_mutex_unlock(&s->mutex);
     }
     return NULL;
 }
 
 int32_t quill_jit(void) { return 0; }
-static q_sink *quill_sink_create(int32_t fd, int synchronous) {
+static q_sink *quill_sink_create(int32_t fd, int synchronous, int32_t capacity) {
     q_sink *s = calloc(1, sizeof(*s));
     if (!s) return NULL;
-    s->records = synchronous ? NULL : calloc(QUILL_QUEUE_CAPACITY, sizeof(q_record));
-    if (!synchronous && !s->records) { free(s); return NULL; }
+    if (!synchronous && !q_queue_init(&s->queue, QUILL_ARENA_CAPACITY, (size_t)capacity)) { free(s); return NULL; }
     s->fd = fd;
     s->synchronous = synchronous;
-    if (pthread_mutex_init(&s->mutex, NULL)) { free(s->records); free(s); return 0; }
-    if (pthread_cond_init(&s->available, NULL)) { pthread_mutex_destroy(&s->mutex); free(s->records); free(s); return 0; }
-    if (pthread_cond_init(&s->space, NULL)) { pthread_cond_destroy(&s->available); pthread_mutex_destroy(&s->mutex); free(s->records); free(s); return 0; }
+    if (pthread_mutex_init(&s->mutex, NULL)) { q_queue_destroy(&s->queue); free(s); return 0; }
+    if (pthread_cond_init(&s->available, NULL)) { pthread_mutex_destroy(&s->mutex); q_queue_destroy(&s->queue); free(s); return 0; }
+    if (pthread_cond_init(&s->space, NULL)) { pthread_cond_destroy(&s->available); pthread_mutex_destroy(&s->mutex); q_queue_destroy(&s->queue); free(s); return 0; }
     if (!synchronous && pthread_create(&s->thread, NULL, quill_sink_worker, s)) {
-        pthread_cond_destroy(&s->space); pthread_cond_destroy(&s->available); pthread_mutex_destroy(&s->mutex); free(s->records); free(s); return 0;
+        pthread_cond_destroy(&s->space); pthread_cond_destroy(&s->available); pthread_mutex_destroy(&s->mutex); q_queue_destroy(&s->queue); free(s); return 0;
     }
     return s;
 }
-int64_t quill_sink_open(int32_t fd) {
-    return (int64_t)(intptr_t)quill_sink_create(fd, 0);
+int64_t quill_sink_open(int32_t fd, int32_t capacity) {
+    return (int64_t)(intptr_t)quill_sink_create(fd, 0, capacity);
 }
-int64_t quill_sink_open_rotating(int32_t fd, q_slice path, int64_t max_bytes, int32_t keep, int32_t daily, int32_t synchronous) {
+int64_t quill_sink_open_rotating(int32_t fd, q_slice path, int64_t max_bytes, int32_t keep, int32_t daily, int32_t synchronous, int32_t capacity) {
     if (path.len <= 0 || path.len >= 1024) return 0;
-    q_sink *s = quill_sink_create(fd, synchronous);
+    q_sink *s = quill_sink_create(fd, synchronous, capacity);
     if (!s) return 0;
     memcpy(s->path, path.data, (size_t)path.len);
     s->path[path.len] = 0;
@@ -145,30 +139,24 @@ static int32_t quill_sink_enqueue(q_sink *s, q_slice data, int64_t claimed, int 
         pthread_mutex_unlock(&s->mutex);
         return 1;
     }
-    while (blocking && !s->closing && s->count == QUILL_QUEUE_CAPACITY)
-        pthread_cond_wait(&s->space, &s->mutex);
-    if (s->closing || s->count == QUILL_QUEUE_CAPACITY) {
+    if ((uint64_t)data.len > s->queue.arena_capacity) {
         s->dropped += claimed + (blocking ? 0 : 1);
         pthread_mutex_unlock(&s->mutex);
         return 0;
     }
-    uint8_t *large = NULL;
-    if (data.len > QUILL_LINE_CAPACITY) {
-        large = malloc((size_t)data.len);
-        if (!large) {
-            s->dropped += claimed + (blocking ? 0 : 1);
+    while (!s->closing && !q_queue_push(&s->queue, data.data, (size_t)data.len, day, (size_t)split)) {
+        if (!blocking) {
+            s->dropped += claimed + 1;
             pthread_mutex_unlock(&s->mutex);
             return 0;
         }
-        memcpy(large, data.data, (size_t)data.len);
+        pthread_cond_wait(&s->space, &s->mutex);
     }
-    q_record *r = &s->records[(s->read + s->count) % QUILL_QUEUE_CAPACITY];
-    r->len = (size_t)data.len;
-    r->day = day;
-    r->split = (size_t)split;
-    r->large = large;
-    if (!large) memcpy(r->bytes, data.data, r->len);
-    ++s->count;
+    if (s->closing) {
+        s->dropped += claimed + (blocking ? 0 : 1);
+        pthread_mutex_unlock(&s->mutex);
+        return 0;
+    }
     pthread_cond_signal(&s->available);
     pthread_mutex_unlock(&s->mutex);
     return 1;
@@ -191,6 +179,6 @@ void quill_sink_close(int64_t handle) {
     pthread_cond_destroy(&s->available);
     pthread_cond_destroy(&s->space);
     pthread_mutex_destroy(&s->mutex);
-    free(s->records);
+    q_queue_destroy(&s->queue);
     free(s);
 }

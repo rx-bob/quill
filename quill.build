@@ -1,3 +1,4 @@
 c_sources = ["src/quill_native.c"];
 c_headers = ["include/quill_inline.h"];
-exclude = ["test", "examples"];
+c_libs_linux = ["pthread"];
+exclude = ["test", "examples", "integration"];

@@ -51,3 +51,10 @@ fn test_field_order_is_declaration_order(t: goosetest::Test&) {
     quill::walk(out, quill::Format.Pretty, empty);
     t.assert_true(out == " z=1 a=2 m=3", "empty struct");
 }
+
+fn test_logfmt_quotes_delete_control(t: goosetest::Test&) {
+    var out: u8[>..] = [];
+    let value = "a\x7fb";
+    quill::value_kv(out, value);
+    t.assert_eq("\"a\\x7Fb\"", out);
+}

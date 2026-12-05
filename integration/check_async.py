@@ -25,6 +25,6 @@ with tempfile.TemporaryDirectory(prefix="quill-async-") as temp:
             warning = re.fullmatch(r'level=warn msg="quill dropped records" dropped=(\d+)', line)
             assert warning, line
             dropped += int(warning.group(1))
-    assert delivered + dropped == 100000, (delivered, dropped)
+    assert delivered == 100000 and dropped == 0, (delivered, dropped)
     assert (work / "quill-async-b.tmp").read_text() == "level=info msg=separate\n"
     print(f"async: {delivered} delivered, {dropped} reported dropped; ordering and isolation verified")
