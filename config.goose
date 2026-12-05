@@ -14,7 +14,7 @@ enum Align  { Fixed, Ratchet }
 enum Time   { Default, Off, Fixed { epoch_ns: i64, utc_offset_s: i64 } }
 enum Output { Stdout, Stderr,
               File { path: u8[..256] },
-              RotatingFile { path: u8[..256], max_bytes: i64, keep: i32, daily: bool } }
+              RotatingFile { path: u8[..256], max_bytes: i64 = 10485760, keep: i32 = 5, daily: bool = false } }
 
 struct Config {
     level: Level = INFO, format: Format = Format.Auto, output: Output = Output.Stdout,
@@ -54,6 +54,15 @@ fn new(cfg: Config = Config { .. }) -> Logger {
                 resolved.output = Output.Stderr;
             }
         },
+        RotatingFile f => {
+            fd = quill_open_append(f.path);
+            if fd < 0 {
+                var notice: u8[>..] = [];
+                format(notice, "quill: cannot open ", f.path, "; logging to stderr\n");
+                write_stderr(notice);
+                resolved.output = Output.Stderr;
+            } else { resolved.async = true; }
+        },
         _ => {},
     }
     let is_tty = output_is_tty(resolved);
@@ -64,16 +73,23 @@ fn new(cfg: Config = Config { .. }) -> Logger {
     resolved.color = if use_color { Color.Always } else { Color.Never };
     var sink: i64 = 0;
     if resolved.async {
-        if quill_jit() != 0 {
-            report_jit_fallback();
+        let jit = quill_jit() != 0;
+        if jit { report_jit_fallback(); }
+        match resolved.output {
+            RotatingFile f => {
+                sink = quill_sink_open_rotating(fd, f.path, f.max_bytes, f.keep, if f.daily { 1 } else { 0 }, if jit { 1 } else { 0 });
+                if sink != 0 { fd = -1; }
+            },
+            _ => {
+                if !jit {
+                    let dest = if fd >= 0 { fd } else if resolved.output == Output.Stderr { 2 } else { 1 };
+                    sink = quill_sink_open(dest);
+                }
+            },
+        }
+        if sink == 0 {
+            if !jit { write_stderr("quill: cannot start async sink; logging synchronously\n"); }
             resolved.async = false;
-        } else {
-            let dest = if fd >= 0 { fd } else if resolved.output == Output.Stderr { 2 } else { 1 };
-            sink = quill_sink_open(dest);
-            if sink == 0 {
-                write_stderr("quill: cannot start async sink; logging synchronously\n");
-                resolved.async = false;
-            }
         }
     }
     Logger { cfg: resolved, use_color: use_color, fd: fd, ctx: "", sink: sink }

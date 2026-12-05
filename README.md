@@ -39,8 +39,18 @@ log.info("Cache warmed") { e =>
 
 Set `format` to `Format.Pretty`, `Format.Logfmt`, or `Format.Json` to select an output format. By default, terminals receive pretty output and pipes and files receive logfmt. Pretty output honors `NO_COLOR` and supports fixed or ratcheting message columns.
 
-Async output uses a separate bounded native sink per logger. Formatting and
-ratchet alignment run on each producer before enqueueing, so ratchet width is
-per producer thread. Close the owning logger after all its copies stop logging;
-closing a copy does not invalidate other copies safely. The JIT runs async
-configurations synchronously and prints a notice.
+## File output and shutdown
+
+`Output.File { path: "app.log" }` opens the file for append. Rotating files use a dedicated sink. The default rotation limit is 10 MiB with five backups and daily rotation disabled.
+
+```goose
+let log = quill::new(quill::Config {
+    output: quill::Output.RotatingFile { path: "app.log" },
+});
+log.info("Service ready");
+quill::close(log);
+```
+
+Set `max_bytes`, `keep`, and `daily` on `RotatingFile` to change the policy. The sink rolls over before writing a record that would cross the byte threshold or the local day boundary. A record larger than the threshold occupies its own file. Backups are numbered from `.1` (newest) through the retention limit.
+
+Set `async: true` to give a stdout, stderr, or append-only logger its own bounded sink. Producers encode each event before enqueueing. When the queue fills, quill counts the dropped events and emits a WARN record with the count. After joining all producers, call `quill::close` on the owning logger to drain accepted records, report outstanding drops, and release the output. Copies, including scoped children, share the owner's sink and descriptor. Their lifetime ends when the owner closes. Under `goose run`, quill writes synchronously and prints the fallback notice once.

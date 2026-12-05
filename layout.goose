@@ -57,8 +57,9 @@ fn deliver<B>(l: const LoggerOf<B>&, lvl: Level, msg: u8[:], fields: u8[:]) {
         dropped = quill_sink_take_drops(l.sink);
         if dropped > 0 { compose_drop_notice(line, l.cfg, dropped); }
     }
+    let split = line.len;
     compose_from_parts(line, l.cfg, lvl, l.cfg.time, msg, l.ctx, fields);
-    if l.sink != 0 { quill_sink_put(l.sink, line, dropped); return; }
+    if l.sink != 0 { quill_sink_put(l.sink, line, dropped, rotation_day(l.cfg.time), split); return; }
     if l.fd >= 0 { quill_write(l.fd, line); return; }
     match l.cfg.output {
         Stderr => { write_stderr(line); },
