@@ -1,9 +1,12 @@
-import std;
-import os;
 import quill from "..";
 
+struct Boot { port: i32, env: u8[..8] }
+struct Req { req_id: u8[..16] }
+struct Retry { retry_in: u8[..8] }
+
 fn main() {
-    print("isatty=", quill::quill_isatty(1));
-    print("utc_offset_s=", quill::quill_utc_offset_s(time_ns() / 1000000000));
-    print("min=", quill::quill_min_level());
+    let log = quill::new(quill::Config { level: quill::DEBUG, format: quill::Format.Pretty });
+    log.info("Server started", Boot { port: 8080, env: "prod" });
+    let req = log.with(Req { req_id: "9f2a1c" });
+    req.error("Database timeout", Retry { retry_in: "5s" });
 }

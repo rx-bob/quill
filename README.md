@@ -1,12 +1,16 @@
 # quill
 
-A POSIX structured logger for Goose (macOS and Linux). The package is under development; the native shim and package scaffold are available.
+A structured logger for Goose on macOS and Linux. Each call writes one complete line. Pretty output aligns level names and messages, and typed structs supply fields in declaration order.
 
-Run the native example and unit tests:
+```goose
+import quill from "..";
 
-```sh
-goose run examples/server.goose
-goosetest test --project .
+struct Boot { port: i32, env: u8[..8] }
+
+fn main() {
+    let log = quill::new(quill::Config { level: quill::DEBUG });
+    log.info("Server started", Boot { port: 8080, env: "prod" });
+}
 ```
 
-Set the compile-time minimum level with `-D QUILL_MIN_LEVEL=N` when running or building a program.
+Run the example with `goose run examples/server.goose` and the unit tests with `goosetest test --project .`. Set the compile-time severity floor with `goose build -D QUILL_MIN_LEVEL=3 examples/server.goose` to retain WARN and ERROR.
