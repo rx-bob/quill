@@ -14,3 +14,17 @@ fn main() {
 ```
 
 Run the example with `goose run examples/server.goose` and the unit tests with `goosetest test --project .`. Set the compile-time severity floor with `goose build -D QUILL_MIN_LEVEL=3 examples/server.goose` to retain WARN and ERROR.
+
+Contexts are copied into child loggers and encoded once. The parent stays unchanged:
+
+```goose
+let request = log.with(Req { req_id: "9f2a1c" });
+request.error("Database timeout");
+log.with(Req { req_id: "77b0e4" }) { scoped =>
+    scoped.info("Handled");
+};
+let wide = quill::widen<u8[..512]>(request);
+```
+
+The default context capacity is 128 bytes. When full, quill keeps complete fields and adds a truncation marker; subsequent context fields are dropped. `widen` copies the context into a larger inline buffer. `at_level` returns a copy whose threshold can only increase.
+
