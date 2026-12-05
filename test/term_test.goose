@@ -28,6 +28,17 @@ fn test_resolve_color_matrix(t: goosetest::Test&) {
     t.assert_eq(false, quill::resolve_color(machine, true, ""));
 }
 
+fn test_ratchet_grows_and_caps(t: goosetest::Test&) {
+    quill::ratchet_w = 0;
+    let cfg = quill::Config { align: quill::Align.Ratchet, msg_width: 28, .. };
+    t.assert_eq(28, quill::msg_col_width(cfg, 10));
+    t.assert_eq(35, quill::msg_col_width(cfg, 35));
+    t.assert_eq(35, quill::msg_col_width(cfg, 20));
+    t.assert_eq(64, quill::msg_col_width(cfg, 100));
+    let fixed = quill::Config { align: quill::Align.Fixed, msg_width: 28, .. };
+    t.assert_eq(28, quill::msg_col_width(fixed, 100));
+}
+
 fn test_color_pretty_golden(t: goosetest::Test&) {
     let cfg = quill::Config { format: quill::Format.Pretty, color: quill::Color.Always, time: quill::Time.Off, .. };
     var out: u8[>..] = [];
@@ -82,3 +93,12 @@ fn test_machine_formats_never_colored(t: goosetest::Test&) {
     }
 }
 
+fn test_ratchet_observes_message_without_fields(t: goosetest::Test&) {
+    quill::ratchet_w = 0;
+    let cfg = quill::Config { format: quill::Format.Pretty, color: quill::Color.Never, align: quill::Align.Ratchet, msg_width: 4, .. };
+    var first: u8[>..] = [];
+    quill::compose_from_parts(first, cfg, quill::INFO, quill::Time.Off, "12345678", "", "");
+    var second: u8[>..] = [];
+    quill::compose_from_parts(second, cfg, quill::INFO, quill::Time.Off, "abc", "", " k=1");
+    t.assert_eq("INFO   abc     k=1\n", second);
+}

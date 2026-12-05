@@ -41,7 +41,7 @@ fn compose_from_parts(out: u8[>..]&, l: const Config&, lvl: Level, time: Time,
     out.append("  ");
     out.append(msg);
     let msg_len = codepoints(msg);
-    let width = l.msg_width;
+    let width = msg_col_width(l, msg_len);
     if ctx.len > 0 || fields.len > 0 {
         pad_to(out, msg_len + 1, width);
         out.append(ctx);

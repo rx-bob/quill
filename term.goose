@@ -32,6 +32,14 @@ fn resolve_color(cfg: const Config&, is_tty: bool, no_color_env: u8[:]) -> bool 
     }
 }
 
+var ratchet_w: i64 = 0;
+fn msg_col_width(cfg: const Config&, msg_cp: i64) -> i64 {
+    if cfg.align == Align.Fixed { return cfg.msg_width; }
+    let candidate = if msg_cp > 64 { 64 } else { msg_cp };
+    if candidate > ratchet_w { ratchet_w = candidate; }
+    if ratchet_w > cfg.msg_width { ratchet_w } else { cfg.msg_width }
+}
+
 fn level_sgr(lvl: Level) -> u8[:] {
     match lvl { 0 => "\x1b[2m", 1 => "\x1b[36m", 2 => "\x1b[32m", 3 => "\x1b[33m", 4 => "\x1b[1;31m", _ => "\x1b[2m" }
 }
