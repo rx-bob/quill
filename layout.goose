@@ -23,17 +23,27 @@ fn compose_from_parts(out: u8[>..]&, l: const Config&, lvl: Level, time: Time,
         compose_logfmt(out, l, lvl, time, msg, ctx, fields);
         return;
     }
+    let colored = l.color == Color.Always;
     match time {
         Off => {},
-        _ => { stamp_local(out, time); out.append("  "); },
+        _ => {
+            if colored { out.append("\x1b[2m"); }
+            stamp_local(out, time);
+            if colored { out.append("\x1b[0m"); }
+            out.append("  ");
+        },
     }
     let name = level_name(lvl);
+    if colored { out.append(level_sgr(lvl)); }
     out.append(name);
     pad_to(out, name.len, 5);
+    if colored { out.append("\x1b[0m"); }
     out.append("  ");
     out.append(msg);
+    let msg_len = codepoints(msg);
+    let width = l.msg_width;
     if ctx.len > 0 || fields.len > 0 {
-        pad_to(out, codepoints(msg) + 1, l.msg_width);
+        pad_to(out, msg_len + 1, width);
         out.append(ctx);
         out.append(fields);
     }
@@ -54,7 +64,8 @@ struct NoFields {}
 fn emit<B,T>(l: const LoggerOf<B>&, lvl: Level, msg: u8[:], fields: const T&) {
     guard enabled(l, lvl) else { return; }
     var body: u8[>..] = [];
-    walk(body, l.cfg.format, fields);
+    if l.use_color && l.cfg.format == Format.Pretty { walk_colored(body, fields); }
+    else { walk(body, l.cfg.format, fields); }
     deliver(l, lvl, msg, body);
 }
 

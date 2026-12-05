@@ -1,5 +1,6 @@
 namespace quill;
 import native;
+import os;
 import term;
 
 type Level = u8;
@@ -33,7 +34,11 @@ fn new(cfg: Config = Config { .. }) -> Logger {
     var resolved = cfg;
     let is_tty = output_is_tty(resolved);
     resolved.format = resolve_format_with(resolved, is_tty);
-    Logger { cfg: resolved, use_color: resolved.color == Color.Always, fd: -1, ctx: "" }
+    var no_color: u8[>..] = [];
+    env("NO_COLOR", no_color);
+    let use_color = resolve_color(resolved, is_tty, no_color);
+    resolved.color = if use_color { Color.Always } else { Color.Never };
+    Logger { cfg: resolved, use_color: use_color, fd: -1, ctx: "" }
 }
 
 fn enabled<B>(l: const LoggerOf<B>&, lvl: Level) -> bool {

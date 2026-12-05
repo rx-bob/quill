@@ -23,3 +23,33 @@ fn resolve_format(cfg: const Config&) -> Format {
     resolve_format_with(cfg, output_is_tty(cfg))
 }
 
+fn resolve_color(cfg: const Config&, is_tty: bool, no_color_env: u8[:]) -> bool {
+    if cfg.format != Format.Pretty { return false; }
+    match cfg.color {
+        Always => true,
+        Never => false,
+        Auto => is_tty && no_color_env.len == 0,
+    }
+}
+
+fn level_sgr(lvl: Level) -> u8[:] {
+    match lvl { 0 => "\x1b[2m", 1 => "\x1b[36m", 2 => "\x1b[32m", 3 => "\x1b[33m", 4 => "\x1b[1;31m", _ => "\x1b[2m" }
+}
+
+fn walk_colored<T>(out: u8[>..]&, f: const T&) {
+    const for <N, A> in fields<T> { field_colored(out, N, f.A); }
+}
+
+fn field_colored<V>(out: u8[>..]&, key: u8[:], v: const V&) {
+    out.append(" \x1b[2m");
+    out.append(key);
+    out.append("=\x1b[0m");
+    value_kv(out, v);
+}
+
+fn field_colored<V>(out: u8[>..]&, key: u8[:], v: V?) {
+    out.append(" \x1b[2m");
+    out.append(key);
+    out.append("=\x1b[0m");
+    value_kv(out, v);
+}
