@@ -28,6 +28,7 @@ typedef struct {
     q_record *records;
     size_t read, count;
     int closing, fd;
+    int64_t dropped;
 } q_sink;
 
 static void *quill_sink_worker(void *arg) {
@@ -67,18 +68,34 @@ int64_t quill_sink_open(int32_t fd) {
     }
     return (int64_t)(intptr_t)s;
 }
-int32_t quill_sink_put(int64_t handle, q_slice data) {
+int64_t quill_sink_take_drops(int64_t handle) {
     q_sink *s = (q_sink *)(intptr_t)handle;
+    pthread_mutex_lock(&s->mutex);
+    int64_t n = s->dropped;
+    s->dropped = 0;
+    pthread_mutex_unlock(&s->mutex);
+    return n;
+}
+static int32_t quill_sink_enqueue(q_sink *s, q_slice data, int64_t claimed, int blocking) {
     if (data.len < 0) return 0;
+    pthread_mutex_lock(&s->mutex);
+    while (blocking && !s->closing && s->count == QUILL_QUEUE_CAPACITY)
+        pthread_cond_wait(&s->space, &s->mutex);
+    if (s->closing || s->count == QUILL_QUEUE_CAPACITY) {
+        s->dropped += claimed + (blocking ? 0 : 1);
+        pthread_mutex_unlock(&s->mutex);
+        return 0;
+    }
     uint8_t *large = NULL;
     if (data.len > QUILL_LINE_CAPACITY) {
         large = malloc((size_t)data.len);
-        if (!large) return 0;
+        if (!large) {
+            s->dropped += claimed + (blocking ? 0 : 1);
+            pthread_mutex_unlock(&s->mutex);
+            return 0;
+        }
         memcpy(large, data.data, (size_t)data.len);
     }
-    pthread_mutex_lock(&s->mutex);
-    while (!s->closing && s->count == QUILL_QUEUE_CAPACITY) pthread_cond_wait(&s->space, &s->mutex);
-    if (s->closing) { pthread_mutex_unlock(&s->mutex); free(large); return 0; }
     q_record *r = &s->records[(s->read + s->count) % QUILL_QUEUE_CAPACITY];
     r->len = (size_t)data.len;
     r->large = large;
@@ -87,6 +104,12 @@ int32_t quill_sink_put(int64_t handle, q_slice data) {
     pthread_cond_signal(&s->available);
     pthread_mutex_unlock(&s->mutex);
     return 1;
+}
+int32_t quill_sink_put(int64_t handle, q_slice data, int64_t claimed) {
+    return quill_sink_enqueue((q_sink *)(intptr_t)handle, data, claimed, 0);
+}
+int32_t quill_sink_put_final(int64_t handle, q_slice data, int64_t claimed) {
+    return quill_sink_enqueue((q_sink *)(intptr_t)handle, data, claimed, 1);
 }
 void quill_sink_close(int64_t handle) {
     q_sink *s = (q_sink *)(intptr_t)handle;

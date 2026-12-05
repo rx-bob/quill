@@ -52,13 +52,28 @@ fn compose_from_parts(out: u8[>..]&, l: const Config&, lvl: Level, time: Time,
 
 fn deliver<B>(l: const LoggerOf<B>&, lvl: Level, msg: u8[:], fields: u8[:]) {
     var line: u8[>..] = [];
+    var dropped: i64 = 0;
+    if l.sink != 0 {
+        dropped = quill_sink_take_drops(l.sink);
+        if dropped > 0 { compose_drop_notice(line, l.cfg, dropped); }
+    }
     compose_from_parts(line, l.cfg, lvl, l.cfg.time, msg, l.ctx, fields);
-    if l.sink != 0 { quill_sink_put(l.sink, line); return; }
+    if l.sink != 0 { quill_sink_put(l.sink, line, dropped); return; }
     if l.fd >= 0 { quill_write(l.fd, line); return; }
     match l.cfg.output {
         Stderr => { write_stderr(line); },
         _ => { write_stdout(line); },
     }
+}
+
+struct DroppedFields { dropped: i64 }
+
+fn compose_drop_notice(out: u8[>..]&, cfg: const Config&, count: i64) {
+    var body: u8[>..] = [];
+    let fields = DroppedFields { dropped: count };
+    if cfg.color == Color.Always && cfg.format == Format.Pretty { walk_colored(body, fields); }
+    else { walk(body, cfg.format, fields); }
+    compose_from_parts(out, cfg, WARN, cfg.time, "quill dropped records", "", body);
 }
 
 struct NoFields {}

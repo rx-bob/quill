@@ -8,5 +8,7 @@ extern fn quill_file_size(fd: i32) -> i64;
 extern fn quill_min_level() -> i64;
 extern fn quill_jit() -> i32;
 extern fn quill_sink_open(fd: i32) -> i64;
-extern fn quill_sink_put(sink: i64, data: const u8[:]) -> i32;
+extern fn quill_sink_take_drops(sink: i64) -> i64;
+extern fn quill_sink_put(sink: i64, data: const u8[:], claimed: i64) -> i32;
+extern fn quill_sink_put_final(sink: i64, data: const u8[:], claimed: i64) -> i32;
 extern fn quill_sink_close(sink: i64);

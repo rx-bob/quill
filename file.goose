@@ -4,6 +4,12 @@ import os;
 // A logger owns its file descriptor. Close the original once all copies stop writing.
 fn close<B>(l: LoggerOf<B>&) {
     if l.sink != 0 {
+        let dropped = quill_sink_take_drops(l.sink);
+        if dropped > 0 {
+            var notice: u8[>..] = [];
+            compose_drop_notice(notice, l.cfg, dropped);
+            quill_sink_put_final(l.sink, notice, dropped);
+        }
         quill_sink_close(l.sink);
         l.sink = 0;
     }
