@@ -1,5 +1,6 @@
 namespace quill;
 import native;
+import term;
 
 type Level = u8;
 let TRACE: Level = 0;  let DEBUG: Level = 1;  let INFO: Level = 2;
@@ -30,7 +31,8 @@ type Logger = LoggerOf<u8[..128]>;
 
 fn new(cfg: Config = Config { .. }) -> Logger {
     var resolved = cfg;
-    if resolved.format == Format.Auto { resolved.format = Format.Pretty; }
+    let is_tty = output_is_tty(resolved);
+    resolved.format = resolve_format_with(resolved, is_tty);
     Logger { cfg: resolved, use_color: resolved.color == Color.Always, fd: -1, ctx: "" }
 }
 

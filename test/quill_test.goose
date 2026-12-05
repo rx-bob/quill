@@ -5,7 +5,8 @@ import goosetest;
 fn test_config_defaults(t: goosetest::Test&) {
     let l = quill::new();
     t.assert_eq(quill::INFO, l.cfg.level);
-    t.assert_true(l.cfg.format == quill::Format.Pretty);
+    let defaults = quill::Config { .. };
+    t.assert_eq(quill::resolve_format_with(defaults, quill::quill_isatty(1) != 0), l.cfg.format);
     t.assert_true(l.cfg.output == quill::Output.Stdout);
     t.assert_true(l.cfg.align == quill::Align.Fixed);
     t.assert_eq(28, l.cfg.msg_width);
