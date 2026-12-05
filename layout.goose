@@ -52,29 +52,40 @@ fn compose_from_parts(out: u8[>..]&, l: const Config&, lvl: Level, time: Time,
 
 fn deliver<B>(l: const LoggerOf<B>&, lvl: Level, msg: u8[:], fields: u8[:]) {
     var line: u8[>..] = [];
-    var dropped: i64 = 0;
-    if l.sink != 0 {
-        dropped = quill_sink_take_drops(l.sink);
-        if dropped > 0 { compose_drop_notice(line, l.cfg, dropped); }
+    if l.sink == 0 {
+        compose_from_parts(line, l.cfg, lvl, l.cfg.time, msg, l.ctx, fields);
+        if l.fd >= 0 { quill_write(l.fd, line); return; }
+        match l.cfg.output {
+            Stderr => { write_stderr(line); },
+            _ => { write_stdout(line); },
+        }
+        return;
     }
+
+    var cfg = l.cfg;
+    let ratchet = cfg.format == Format.Pretty && cfg.align == Align.Ratchet;
+    if ratchet { cfg.align = Align.Fixed; }
+    let day = prepare_rotation_time(cfg);
+    let dropped = quill_sink_take_drops(l.sink);
+    var notice_boundary: i64 = -1;
+    if dropped > 0 { compose_drop_notice(line, cfg, dropped, notice_boundary); }
     let split = line.len;
-    compose_from_parts(line, l.cfg, lvl, l.cfg.time, msg, l.ctx, fields);
-    if l.sink != 0 { quill_sink_put(l.sink, line, dropped, rotation_day(l.cfg.time), split); return; }
-    if l.fd >= 0 { quill_write(l.fd, line); return; }
-    match l.cfg.output {
-        Stderr => { write_stderr(line); },
-        _ => { write_stdout(line); },
-    }
+    compose_from_parts(line, cfg, lvl, cfg.time, msg, l.ctx, fields);
+    let field_bytes = l.ctx.len + fields.len;
+    let boundary = if field_bytes > 0 { line.len - 1 - field_bytes } else { -1 };
+    let msg_len = if ratchet { codepoints(msg) } else { -1 };
+    quill_sink_put(l.sink, line, dropped, day, split, msg_len, cfg.msg_width, boundary, notice_boundary);
 }
 
 struct DroppedFields { dropped: i64 }
 
-fn compose_drop_notice(out: u8[>..]&, cfg: const Config&, count: i64) {
+fn compose_drop_notice(out: u8[>..]&, cfg: const Config&, count: i64, boundary: i64&) {
     var body: u8[>..] = [];
     let fields = DroppedFields { dropped: count };
     if cfg.color == Color.Always && cfg.format == Format.Pretty { walk_colored(body, fields); }
     else { walk(body, cfg.format, fields); }
     compose_from_parts(out, cfg, WARN, cfg.time, "quill dropped records", "", body);
+    boundary = out.len - 1 - body.len;
 }
 
 struct NoFields {}
@@ -130,4 +141,9 @@ fn error<B>(l: const LoggerOf<B>&, msg: u8[:]) {
 
 fn error<B,T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
     emit(l, ERROR, msg, fields);
+}
+
+fn compose_drop_notice(out: u8[>..]&, cfg: const Config&, count: i64) {
+    var boundary: i64 = -1;
+    compose_drop_notice(out, cfg, count, boundary);
 }

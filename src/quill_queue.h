@@ -10,7 +10,7 @@
  * pop, so the consumer can release its lock while writing the complete line. */
 typedef struct {
     size_t offset, len, span, split;
-    int64_t day;
+    int64_t day, msg_len, width, boundary, notice_boundary;
 } q_queue_record;
 
 typedef struct {
