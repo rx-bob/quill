@@ -28,3 +28,14 @@ let wide = quill::widen<u8[..512]>(request);
 
 The default context capacity is 128 bytes. When full, quill keeps complete fields and adds a truncation marker; subsequent context fields are dropped. `widen` copies the context into a larger inline buffer. `at_level` returns a copy whose threshold can only increase.
 
+Use the block form for runtime fields. Quill calls the block only when the level is enabled.
+
+```goose
+log.info("Cache warmed") { e =>
+    e.int("entries", 4096);
+    e.text("region", "eu-west");
+};
+```
+
+Set `format` to `Format.Pretty`, `Format.Logfmt`, or `Format.Json` to select an output format. By default, terminals receive pretty output and pipes and files receive logfmt. Pretty output honors `NO_COLOR` and supports fixed or ratcheting message columns.
+
