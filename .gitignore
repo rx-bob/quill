@@ -1,0 +1,3 @@
+/coverage/
+/.goosetest*
+/examples/server

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "targets": [{
+    "name": "quill",
+    "packages": {"quill": "."},
+    "tests": [{"path": "test", "kind": "unit"}],
+    "mirror": {"policy": "off", "pairs": []}
+  }]
+}
