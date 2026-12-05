@@ -15,6 +15,10 @@ fn pad_to(out: u8[>..]&, written: i64, width: i64) {
 
 fn compose_from_parts(out: u8[>..]&, l: const Config&, lvl: Level, time: Time,
                       msg: u8[:], ctx: u8[:], fields: u8[:]) {
+    if l.format == Format.Json {
+        compose_json(out, l, lvl, time, msg, ctx, fields);
+        return;
+    }
     if l.format == Format.Logfmt {
         compose_logfmt(out, l, lvl, time, msg, ctx, fields);
         return;
