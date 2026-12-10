@@ -27,8 +27,8 @@ fn test_string_quoting_rules(t: goosetest::Test&) {
 }
 
 fn test_optional_null_and_value(t: goosetest::Test&) {
-    let number: i64 = 42;
-    let text: u8[..16] = "hello world";
+    let number: i64      = 42;
+    let text:   u8[..16] = "hello world";
     let fields = Options { none: null, some: number, text: text };
     var out: u8[>..] = [];
     quill::walk(out, quill::Format.Pretty, fields);

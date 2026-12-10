@@ -7,8 +7,8 @@ struct Request { req_id: u8[..16] }
 struct Huge { data: u8[..128] }
 
 fn assert_json(t: goosetest::Test&, text: u8[:]) {
-    var nodes: json::Node[>..] = [];
-    var decoded: u8[>..] = [];
+    var nodes:   json::Node[>..] = [];
+    var decoded: u8[>..]         = [];
     let root, problem = json::parse(text, nodes, decoded);
     t.assert_eq(0, problem.len);
 }
@@ -22,7 +22,7 @@ fn test_json_escaping_table(t: goosetest::Test&) {
 
 fn test_json_non_finite_floats_as_strings(t: goosetest::Test&) {
     let zero: f64 = 0.0;
-    let one: f64 = 1.0;
+    let one:  f64 = 1.0;
     let inf = one / zero;
     let neg = -one / zero;
     let nan = zero / zero;

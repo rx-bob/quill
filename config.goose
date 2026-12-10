@@ -6,12 +6,12 @@ import term;
 
 type Level = u8;
 let TRACE: Level = 0;  let DEBUG: Level = 1;  let INFO: Level = 2;
-let WARN: Level = 3;   let ERROR: Level = 4;  let OFF: Level = 5;
+let WARN:  Level = 3;  let ERROR: Level = 4;  let OFF: Level = 5;
 
 enum Format { Auto, Pretty, Logfmt, Json }
-enum Color  { Auto, Always, Never }
-enum Align  { Fixed, Ratchet }
-enum Time   { Default, Off, Fixed { epoch_ns: i64, utc_offset_s: i64 } }
+enum Color { Auto, Always, Never }
+enum Align { Fixed, Ratchet }
+enum Time { Default, Off, Fixed { epoch_ns: i64, utc_offset_s: i64 } }
 enum Output { Stdout, Stderr,
               File { path: u8[..256] },
               RotatingFile { path: u8[..256], max_bytes: i64 = 10485760, keep: i32 = 5, daily: bool = false } }
@@ -19,16 +19,16 @@ enum Output { Stdout, Stderr,
 struct Config {
     level: Level = INFO, format: Format = Format.Auto, output: Output = Output.Stdout,
     color: Color = Color.Auto, align: Align = Align.Fixed, msg_width: i32 = 28,
-    time: Time = Time.Default, async: bool = false, queue: i32 = 8192,
+    time:  Time  = Time.Default, async: bool = false, queue: i32 = 8192,
 }
 
 struct LoggerOf<B> {
-    cfg: Config,
+    cfg:       Config,
     use_color: bool,
-    fd: i32,
-    ctx: B,
+    fd:        i32,
+    ctx:       B,
     truncated: bool = false,
-    sink: i64 = 0,
+    sink:      i64  = 0,
 }
 type Logger = LoggerOf<u8[..128]>;
 

@@ -4,10 +4,10 @@ import config;
 import native;
 
 // Goose module globals are private to each thread program.
-var off_hour: i64 = 0;
-var off_s: i64 = 0;
-var off_valid: bool = false;
-var offset_lookups: i64 = 0;
+var off_hour:       i64  = 0;
+var off_s:          i64  = 0;
+var off_valid:      bool = false;
+var offset_lookups: i64  = 0;
 
 fn cached_offset(seconds: i64) -> i64 {
     let hour = floor_div(seconds, 3600);

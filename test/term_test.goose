@@ -67,11 +67,11 @@ fn test_color_stripped_equals_plain_golden(t: goosetest::Test&) {
     let plain_cfg = quill::Config { format: quill::Format.Pretty, color: quill::Color.Never, .. };
     let color_cfg = quill::Config { format: quill::Format.Pretty, color: quill::Color.Always, .. };
     let tm = quill::Time.Fixed { epoch_ns: 1796473129204000000, utc_offset_s: 3600 };
-    var plain_fields: u8[>..] = [];
+    var plain_fields:   u8[>..] = [];
     var colored_fields: u8[>..] = [];
     quill::walk(plain_fields, quill::Format.Pretty, fields);
     quill::walk_colored(colored_fields, fields);
-    var plain: u8[>..] = [];
+    var plain:   u8[>..] = [];
     var colored: u8[>..] = [];
     quill::compose_from_parts(plain, plain_cfg, quill::INFO, tm, "Server started", " req=1", plain_fields);
     quill::compose_from_parts(colored, color_cfg, quill::INFO, tm, "Server started", " req=1", colored_fields);

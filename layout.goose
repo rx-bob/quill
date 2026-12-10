@@ -90,7 +90,7 @@ fn compose_drop_notice(out: u8[>..]&, cfg: const Config&, count: i64, boundary: 
 
 struct NoFields {}
 
-fn emit<B,T>(l: const LoggerOf<B>&, lvl: Level, msg: u8[:], fields: const T&) {
+fn emit<B, T>(l: const LoggerOf<B>&, lvl: Level, msg: u8[:], fields: const T&) {
     guard enabled(l, lvl) else { return; }
     var body: u8[>..] = [];
     if l.use_color && l.cfg.format == Format.Pretty { walk_colored(body, fields); }
@@ -103,7 +103,7 @@ fn trace<B>(l: const LoggerOf<B>&, msg: u8[:]) {
     emit(l, TRACE, msg, empty);
 }
 
-fn trace<B,T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
+fn trace<B, T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
     emit(l, TRACE, msg, fields);
 }
 
@@ -112,7 +112,7 @@ fn debug<B>(l: const LoggerOf<B>&, msg: u8[:]) {
     emit(l, DEBUG, msg, empty);
 }
 
-fn debug<B,T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
+fn debug<B, T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
     emit(l, DEBUG, msg, fields);
 }
 
@@ -121,7 +121,7 @@ fn info<B>(l: const LoggerOf<B>&, msg: u8[:]) {
     emit(l, INFO, msg, empty);
 }
 
-fn info<B,T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
+fn info<B, T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
     emit(l, INFO, msg, fields);
 }
 
@@ -130,7 +130,7 @@ fn warn<B>(l: const LoggerOf<B>&, msg: u8[:]) {
     emit(l, WARN, msg, empty);
 }
 
-fn warn<B,T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
+fn warn<B, T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
     emit(l, WARN, msg, fields);
 }
 
@@ -139,7 +139,7 @@ fn error<B>(l: const LoggerOf<B>&, msg: u8[:]) {
     emit(l, ERROR, msg, empty);
 }
 
-fn error<B,T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
+fn error<B, T>(l: const LoggerOf<B>&, msg: u8[:], fields: T) {
     emit(l, ERROR, msg, fields);
 }
 
